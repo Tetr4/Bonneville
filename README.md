@@ -2,7 +2,7 @@
 
 A small 3D showcase of my motorcycle, modelled in code with [three.js](https://threejs.org).
 
-**[Open the showcase](https://tetr4.github.io/Bonneville/)**
+**[Open the showcase](https://mike.cloud/Bonneville/)**
 
 
 ## Credits

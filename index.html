@@ -5,25 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bonneville T120</title>
 <style>
-  :root { --ink: #fff6e9; --amber: #ffb45e; --glass: rgb(20 18 22 / .72); }
+  :root { --ink: #f3f4f5; --chrome: #e3e5e8; --glass: rgb(12 12 13 / .74);   /* white piping, chrome, black paint */ }
   * { box-sizing: border-box; margin: 0; }
-  body { height: 100dvh; overflow: hidden; background: #2b3242; color: var(--ink); font: 16px/1.5 "Avenir Next", Avenir, "Segoe UI", sans-serif; }
+  body { height: 100dvh; overflow: hidden; background: #0c0c0d; color: var(--ink); font: 16px/1.5 "Avenir Next", Avenir, "Segoe UI", sans-serif; }
   canvas { position: fixed; inset: 0; display: block; touch-action: none; }
   header { position: fixed; top: clamp(16px, 4vw, 40px); left: clamp(16px, 4vw, 48px); pointer-events: none; text-shadow: 0 1px 12px rgb(0 0 0 / .45); }
   h1 { font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 600; font-style: italic; line-height: 1; letter-spacing: -.02em; }
   footer { position: fixed; inset: auto 0 0; padding: 0 clamp(16px, 4vw, 48px) clamp(16px, 3vw, 32px); display: grid; gap: 12px; justify-items: start; pointer-events: none; }
   #info { max-width: 44ch; padding: 12px 16px; background: var(--glass); border-radius: 8px; }
   #lamps { position: fixed; top: clamp(16px, 4vw, 40px); right: clamp(16px, 4vw, 48px); display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
-  @media (max-width: 560px) { #lamps { top: 60px; right: auto; left: 16px; } }
+  #scene { display: flex; }
+  #scene :first-child { border-radius: 8px 0 0 8px; }
+  #scene :last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+  #info:empty { display: none; }
   nav { display: flex; flex-wrap: wrap; gap: 8px; pointer-events: auto; }
-  button { font: inherit; color: var(--ink); background: var(--glass); border: 1px solid rgb(255 246 233 / .25); border-radius: 8px; padding: 8px 16px; min-height: 44px; cursor: pointer; }
-  button:hover { border-color: var(--amber); }
-  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-  button[aria-pressed=true] { background: var(--amber); border-color: var(--amber); color: #231a10; }
+  @media (max-width: 560px) {                                                  /* views in one row to swipe, running off the edge */
+    #lamps { top: 60px; right: auto; left: 16px; }
+    footer { grid-template-columns: 100%; }
+    nav { flex-wrap: nowrap; width: 100vw; margin: -4px -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+    nav button { flex: none; }
+  }
+  #lamps, footer { transition: opacity .3s; }
+  .idle :is(#lamps, footer) { opacity: 0; transition-duration: 1s; }
+  .idle :is(#lamps, nav) { pointer-events: none; }                             /* a tap on a hidden button only brings it back */
+  button { font: inherit; color: var(--ink); background: var(--glass); border: 1px solid rgb(227 229 232 / .28); border-radius: 8px; padding: 8px 16px; min-height: 44px; cursor: pointer; }
+  button:hover { border-color: var(--chrome); }
+  button:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
+  button[aria-pressed=true] { background: var(--chrome); border-color: var(--chrome); color: #0c0c0d; }
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
@@ -39,7 +51,6 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
@@ -61,6 +72,7 @@ const VIEWS = {
   Engine:   { cam: [.55, .62, 1.05], at: [.08, .48, .1], text: '1200 cc parallel twin with a 270° crank. The slim bodies behind the cylinders are fuel injection dressed up as carburettors.' },
   Tank:     { cam: [.65, 1.25, -.95], at: [.12, .84, 0], text: 'Gloss black with rubber knee pads and the chrome Triumph badge.' },
   Cockpit:  { cam: [-.42, 1.42, .28], at: [.42, .98, 0], text: 'Twin round dials, a wide chrome bar and round mirrors.' },
+  Headlight: { cam: [1.13, .97, -.36], at: [.61, .895, -.015], text: 'Round lamp with a light ring, and the Triumph badge in front of the bulb. Switch it on with Lights.' },
   Seat:     { cam: [-1.35, 1.25, -.85], at: [-.5, .74, 0], text: 'Ribbed bench seat with white piping, wrapped by the chrome grab rail.' },
   Exhaust:  { cam: [-1.35, .5, 1.25], at: [-.5, .32, .1], text: 'Twin chrome peashooters, one along each side.' },
   Wheels:   { cam: [1.5, .5, 1.05], at: [.7, .36, 0], text: 'Wire-spoke wheels, 18 inch front and 17 inch rear, with twin discs up front.' },
@@ -118,6 +130,9 @@ const touch = matchMedia('(pointer: coarse)').matches;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
+let dirty = true;                                                              // something other than the camera changed: draw again
+const pic = f => new THREE.TextureLoader().loadAsync((location.protocol === 'file:' ? 'https://mike.cloud/Bonneville/' : '') + 'img/' + f)   // browsers block pictures next to a double-clicked page
+  .then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
 function canvasTex(w, h, draw) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   draw(c.getContext('2d'), w, h);
@@ -192,8 +207,8 @@ const M = {
   piping: std('#dedbd2', 0, .6),
   cast: phys('#0a0a0b', .56, { specularIntensity: .5, bumpMap: cast, bumpScale: .9, ...both }),             // rough black castings
   chain: std('#8f8b83', 1, .36),
-  reflector: std('#6d7074', 1, .16, { emissive: '#f4f6ff', emissiveIntensity: 0, emissiveMap: canvasTex(4, 128, (g, w, h) => {   // lit from the middle
-    const c = g.createLinearGradient(0, h, 0, 0); c.addColorStop(0, '#fff'); c.addColorStop(.5, '#b0b0b0'); c.addColorStop(1, '#505050'); g.fillStyle = c; g.fillRect(0, 0, w, h);
+  reflector: std('#c4c7cb', 1, .09, { emissive: '#f4f6ff', emissiveIntensity: 0, emissiveMap: canvasTex(128, 128, g => {   // lit from the middle
+    const c = g.createRadialGradient(64, 64, 0, 64, 64, 64); c.addColorStop(0, '#fff'); c.addColorStop(.5, '#b0b0b0'); c.addColorStop(1, '#505050'); g.fillStyle = c; g.fillRect(0, 0, 128, 128);
   }) }),
   bronze: std('#94703f', 1, .38, both),
   brass: std('#a98240', 1, .32),
@@ -205,7 +220,7 @@ const M = {
   catRed: phys('#b00614', .25, { clearcoat: 1, clearcoatRoughness: .03, bumpMap: prism, bumpScale: 2 }),
   catAmber: phys('#e06400', .25, { clearcoat: 1, clearcoatRoughness: .03, bumpMap: prism, bumpScale: 2 }),
   beam: std('#c9cccf', 1, .06, { emissive: '#f4f6ff', emissiveIntensity: 0 }),
-  glow: std('#7f8284', 0, .25, { emissive: '#fff3dc', emissiveIntensity: 0 }),
+  glow: std('#c3c5d0', .8, .16, { emissive: '#f3efff', emissiveIntensity: 0 }),
   glass: phys('#0c0e10', .03, { transparent: true, opacity: .16, clearcoat: 1, clearcoatRoughness: .02, depthWrite: false }),
 };
 
@@ -331,10 +346,14 @@ const label = (text, font, color, w = 1024, h = 160) => canvasTex(w, h, g => {
   g.font = font; g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, w / 2, h / 2, w * .96);
 });
-const badge = canvasTex(128, 112, g => {
-  g.fillStyle = '#e8e8e4'; g.beginPath(); g.moveTo(0, 0); g.lineTo(128, 0); g.lineTo(64, 112); g.fill();
-  g.fillStyle = '#101010'; g.beginPath(); g.moveTo(11, 6); g.lineTo(117, 6); g.lineTo(64, 99); g.fill();
-  g.fillStyle = '#e8e8e4'; g.fillRect(34, 18, 60, 9); g.fillRect(58, 18, 12, 54);
+const badge = canvasTex(256, 224, g => {                                       // rounded triangle, T split like the Union Jack
+  const tri = (k, color) => { g.fillStyle = g.strokeStyle = color; g.lineJoin = 'round'; g.lineWidth = 26; g.beginPath(); [[-1, -.58], [1, -.58], [0, 1.15]].forEach(([x, y]) => g.lineTo(128 + x * k, 81 + y * k)); g.closePath(); g.fill(); g.stroke(); };
+  tri(108, '#e8e8e4'); tri(94, '#101010');
+  for (const s of [-1, 1]) {
+    const shape = (color, pts) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y]) => g.lineTo(128 + s * x, y)); g.fill(); };
+    shape('#e8e8e4', [[5, 46], [74, 46], [58, 72], [25, 72], [25, 132], [5, 162]]);
+    shape('#101010', [[62, 46], [54, 46], [25, 66], [25, 73]]);
+  }
 });
 const decalMat = (map, extra) => new THREE.MeshStandardMaterial({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, ...both, ...extra });
 
@@ -536,19 +555,27 @@ sides(s => {                                                                   /
 const H0 = V(.512, .906), H1 = V(1, .898), onAxis = d => H0.clone().add(H1.clone().sub(H0).normalize().multiplyScalar(d));
 lathe([[0, 0], [.048, .01], [.082, .044], [.096, .09], [.099, .128]], H0, H1, M.paint, 64);
 lathe([[.099, .118], [.106, .122], [.108, .132], [.105, .142], [.096, .147], [.092, .144]], H0, H1, M.chrome, 72);
-surface((u, v) => {                                                            // fluted reflector
-  const a = u * 2 * PI, q = v * .094, y = q * sin(a), z = q * cos(a), p = onAxis(.1 + .036 * v * v + .0035 * abs(sin(z / .0125 * PI)) * (1 - v ** 8));
+surface((u, v) => {                                                            // reflector: tiles above, upright flutes below
+  const y = (v * 2 - 1) * .094, z = (1 - 2 * u) * Math.sqrt(Math.max(0, .094 ** 2 - y * y)), k = (y * y + z * z) / .094 ** 2;
+  const p = onAxis(.082 + .054 * k + .0045 * (1 - k ** 8) * (v > .5 ? Math.sqrt(abs(sin(u * 11 * PI) * sin(v * 10 * PI))) : abs(sin(u * 7 * PI))));
   return [p.x, p.y + y, z];
-}, M.reflector, 220, 40);
-{ // light tower with badge, upper and lower LED chamber, daytime light below
-  const at = (d, y, z = 0) => onAxis(d).add(V(0, y, z));
-  const bar = (d, y, z, w, h, l, m, q = .0015) => { const p = at(d, y, z); return box(p.x, p.y, p.z, w, h, l, m, q); };
-  sides(s => { bar(.12, .004, s * .0245, .026, .066, .003, M.chrome); bar(.118, .004, s * .058, .003, .0025, .066, M.chrome); });
-  bar(.12, .037, 0, .026, .003, .052, M.chrome); bar(.12, -.029, 0, .026, .003, .052, M.chrome); bar(.114, .004, 0, .008, .062, .046, M.black);
-  bar(.119, .0235, 0, .004, .018, .042, M.beam, .003); bar(.119, -.0165, 0, .004, .018, .042, M.beam, .003); bar(.12, .0035, 0, .012, .019, .046, M.chrome, .003);
-  const b = at(.1265, .0035); surface((u, v) => [b.x, b.y + (v - .5) * .019, (.5 - u) * .023], decalMat(badge, { roughness: .3 }), 1, 1);
-  lathe([[.0135, 0], [.0135, .008], [.0115, .009], [.011, .003]], at(.12, -.047), at(1, -.047), M.chrome, 32); lathe([[.011, .003], [.007, .006], [0, .007]], at(.12, -.047), at(1, -.047), M.glow, 28);
-  bar(.124, -.073, 0, .005, .02, .017, M.glow, .003);
+}, M.reflector, 154, 120);
+{ // cap with badge in front of the bulb, two light bars, light ring and lit block below. Points are [right, up] as seen from the front.
+  const face = (pts, d, front, m, bevel = .0008) => add(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: front - d - bevel, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 }).rotateY(PI / 2), m, onAxis(d));
+  const arc = (x, y, r, from, to, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const a = (from + (to - from) * i / n) * PI / 180; return [x + r * cos(a), y + r * sin(a)]; });
+  const pill = (a, b, r) => { const t = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI; return [...arc(...b, r, t - 90, t + 90), ...arc(...a, r, t + 90, t + 270)]; };
+  const ring = (r0, r1, from, to) => [...arc(0, 0, r1, from, to, 32), ...arc(0, 0, r0, to, from, 32)];
+  face([30, 150, 270].flatMap(a => arc(.0202 * cos(a * PI / 180), .0202 * sin(a * PI / 180), .0035, a - 60, a + 60)).map(([x, y]) => [x, .005 + y * .85]), .096, .147, M.chrome, .001);
+  const b = onAxis(.1475); surface((u, v) => [b.x, b.y + .0007 + (v - .5) * .0305, (.5 - u) * .0405], decalMat(badge, { roughness: .3 }), 1, 1);
+  const q = [V(0, .007), V(0, .007)].map((o, i) => onAxis(.086 + i * .1).add(o)); lathe([[.025, 0], [.025, .012], [.0225, .0135], [.021, .012], [.021, .004]], ...q, M.chrome, 48); lathe([[.021, .006], [.012, .008], [0, .008]], ...q, M.beam, 32);
+  for (const s of [-1, 1]) {
+    const a = [s * .041, -.0035], c = [s * .084, -.0235], turn = s > 0 ? [-66, -21] : [201, 246];
+    face(pill(a, c, .0088), .1, .1315, M.chrome); face(pill(a, c, .0066), .12, .1335, M.glow);
+    for (let i = 0; i < 8; i++) { const k = .04 + i * .13, x = a[0] + (c[0] - a[0]) * k, y = a[1] + (c[1] - a[1]) * k; face(pill([x - s * .0021, y - .0045], [x + s * .0021, y + .0045], .0011), .13, .1355, M.glow, .0004); }
+    face(ring(.0765, .0915, ...turn), .112, .133, M.glow); for (const k of [.0765, .0815, .0865]) face(ring(k, k + .0012, ...turn), .125, .1345, M.chrome, .0003);
+  }
+  face([[-.03, -.0855], [.03, -.0855], [.0255, -.068], [-.0255, -.068]], .115, .139, M.glow, .0012); face([[-.0255, -.0665], [.0255, -.0665], [.023, -.059], [-.023, -.059]], .105, .134, M.chrome);
+  const n = onAxis(.1396); surface((u, v) => [n.x, n.y - .077 + (v - .5) * .011, (.5 - u) * .05], decalMat(label('TRIUMPH', '700 110px "Avenir Next", Arial, sans-serif', '#8d909b', 512, 128)), 1, 1);
 }
 lathe([[.094, .143], [.075, .153], [.04, .16], [0, .162]], H0, H1, M.glass, 64);
 rod(V(.462, .955), V(.45, .984), .021, M.black, .0205, 36); rod(V(.45, .984), V(.4495, .9852), .0125, M.steel, undefined, 32);     // ignition lock with key
@@ -885,7 +912,7 @@ new FontLoader().load('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/fonts
     for (let i = 0; i < p.count; i++) { const x = .237 + s * p.getX(i) * 1.22, y = .853 + p.getY(i); p.setXYZ(i, x, y, s * (tank.zAt(x, y) + .003 + p.getZ(i))); }
     g.computeVertexNormals(); add(g, M.chrome);
   });
-  sun.shadow.needsUpdate = true;
+  sun.shadow.needsUpdate = dirty = true;
 });
 const grain = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#888'; g.fillRect(0, 0, w, h);
@@ -976,6 +1003,7 @@ cur = bike;
 /* ---------- the moon ---------- */
 const MOON_SUN = V(.66, .43, .62).normalize();                                 // low, for long shadows
 const moon = new THREE.Group(), night = new THREE.Group(), panels = new THREE.Group(); scene.add(moon); moon.add(night, panels); panels.visible = false;
+let starlight;
 for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  // two soft lights that only show up as reflections: black paint needs something to mirror
   const m = new THREE.Mesh(new THREE.PlaneGeometry(17, 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k) })); m.position.set(0, 8, z); m.lookAt(0, EYE, 0); panels.add(m);
 }
@@ -988,7 +1016,7 @@ for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  /
   while (craters.length < 260) { const r = Math.min(40, .7 * rnd() ** -.8), d = 6 * Math.exp(rnd() * 3.7), a = rnd() * 2 * PI; if (d > 5 + 1.6 * r) craters.push([d * cos(a), d * sin(a), r]); }
   const height = (x, z) => {                                                   // level under the bike, mountains on the horizon
     const R = Math.hypot(x, z); let h = noise(x * .11, z * .11) * Math.min(R * .018, 1.2) + noise(x * .37 + 9, z * .37) * Math.min(R * .005, .12);
-    for (const [cx, cz, r] of craters) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 3) h += r * (d < 1 ? (d * d - 1) * .2 + .05 * d ** 4 : .05 * Math.exp(3 - 3 * d)); }
+    for (const [cx, cz, r] of craters) { const e = ((x - cx) ** 2 + (z - cz) ** 2) / r / r; if (e >= 9) continue; const d = Math.sqrt(e); h += r * (d < 1 ? (d * d - 1) * .2 + .05 * d ** 4 : .05 * Math.exp(3 - 3 * d)); }
     return h * ease(R, 2.6, 9) + ease(R, 90, 330) * (15 + 13 * noise(x * .011, z * .011) + 5 * noise(x * .033, z * .033) + 1.5 * noise(x * .1, z * .1));
   };
   const n = 360, rings = 260, pos = [], index = [];
@@ -1046,12 +1074,13 @@ for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  /
     for (let i = 0; i < p.count; i++) { const v = V().fromBufferAttribute(p, i), k = Math.min(...faces.map(([f, d]) => { const c = f.dot(v); return c > .05 ? d / c : 9; }), 1.05) + .07 * noise(v.x * 3.7, v.z * 3.1 + v.y * 3) + .05 * noise(v.x * 9 + v.y * 5, v.z * 9) + .03 * noise(v.x * 19 + v.y * 8, v.z * 19 - v.y * 7); p.setXYZ(i, v.x * k, v.y * k, v.z * k); }
     m.computeVertexNormals(); return m;
   };
-  const N = 300, fine = lump(9), stones = new THREE.InstancedMesh(fine, new THREE.MeshLambertMaterial({ color: '#85827e' }), N), rough = lump(4), shadows = [];
+  const N = 300, grey = new THREE.MeshLambertMaterial({ color: '#85827e' }), shadows = [];
+  const kinds = [4, 9].map(detail => { const m = new THREE.InstancedMesh(lump(detail), grey, N); m.count = 0; m.frustumCulled = false; moon.add(m); return m; });   // small ones need less detail
   for (let i = 0; i < N; i++) {
     const s = Math.min(.7, .022 * rnd() ** -.8), d = 2.3 * Math.exp(rnd() * 3.2) + s * 12, a = rnd() * 2 * PI, x = d * cos(a), z = d * sin(a);
     const m = new THREE.Matrix4().compose(V(x, lie(x, z) + s * .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6)), V(s, s * (.6 + .3 * rnd()), s * (.7 + .3 * rnd())));
-    stones.setMatrixAt(i, m);
-    const g = (s > .2 ? fine : rough).clone().applyMatrix4(m), p = g.attributes.position; g.deleteAttribute('normal');
+    const kind = kinds[+(s > .2)]; kind.setMatrixAt(kind.count++, m);
+    const g = kind.geometry.clone().applyMatrix4(m), p = g.attributes.position; g.deleteAttribute('normal');
     for (let j = 0; j < p.count; j++) {
       const v = V().fromBufferAttribute(p, j); let far = 0;
       for (let q = 0; q < 14; q++) far = THREE.MathUtils.clamp(far + (v.y - MOON_SUN.y * far - lie(v.x - MOON_SUN.x * far, v.z - MOON_SUN.z * far)) / MOON_SUN.y * .8, 0, s * 12);
@@ -1059,23 +1088,20 @@ for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  /
     }
     shadows.push(g);
   }
-  stones.frustumCulled = false;
-  moon.add(stones, new THREE.Mesh(mergeGeometries(shadows), new THREE.MeshBasicMaterial({ color: '#161615', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+  moon.add(new THREE.Mesh(mergeGeometries(shadows), new THREE.MeshBasicMaterial({ color: '#161615', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
 
   const stars = [], tint = [];
   for (let i = 0; i < 2600; i++) { const y = rnd(), a = rnd() * 2 * PI, q = Math.sqrt(1 - y * y), b = .08 + .9 * rnd() ** 7; stars.push(500 * q * cos(a), 500 * y, 500 * q * sin(a)); tint.push(b, b * (.92 + .08 * rnd()), b * (.85 + .3 * rnd())); }
   const sky = new THREE.BufferGeometry(); sky.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3)); sky.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
-  night.add(new THREE.Points(sky, new THREE.PointsMaterial({ size: 3 * renderer.getPixelRatio(), sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, map: canvasTex(32, 32, g => {
+  night.add(new THREE.Points(sky, starlight = new THREE.PointsMaterial({ size: 3 * renderer.getPixelRatio(), sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, map: canvasTex(32, 32, g => {
     const c = g.createRadialGradient(16, 16, 0, 16, 16, 16); c.addColorStop(0, '#fff'); c.addColorStop(.3, 'rgb(255 255 255 / .7)'); c.addColorStop(1, 'rgb(255 255 255 / 0)'); g.fillStyle = c; g.fillRect(0, 0, 32, 32);
   }) })));
   const disc = new THREE.Mesh(new THREE.SphereGeometry(4.5, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 58, 54) })); disc.position.copy(MOON_SUN).multiplyScalar(500); moon.add(disc);
 
   // Earth, over twice its real size in the sky
-  const pic = f => new THREE.TextureLoader().loadAsync(`https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/${f}`);
-  Promise.all([pic('earth_atmos_2048.jpg'), pic('earth_clouds_1024.png')]).then(([map, clouds]) => {
-    const skin = canvasTex(2048, 1024, (g, w, h) => { g.drawImage(map.image, 0, 0, w, h); g.drawImage(clouds.image, 0, 0, w, h); });   // clouds painted on: a second sphere would flicker
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(21, 64, 48), new THREE.MeshLambertMaterial({ map: skin }));
-    earth.position.set(-.45, .145, -.87).normalize().multiplyScalar(480); earth.rotation.set(.4, 2.2, .3); moon.add(earth); reflect();
+  pic('earth.webp').then(map => {                                              // clouds are painted on: a second sphere would flicker
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(21, 64, 48), new THREE.MeshLambertMaterial({ map }));
+    earth.position.set(-.45, .145, -.87).normalize().multiplyScalar(480); earth.rotation.set(.4, 2.2, .3); moon.add(earth); reflect(true);
   }).catch(e => console.warn('Earth not available.', e));
 }
 
@@ -1088,62 +1114,46 @@ const soft = canvasTex(256, 256, g => { const l = g.createRadialGradient(128, 12
 const shade = opacity => new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity, depthWrite: false });
 const shades = [flat(2.7, .95, .002, shade(.5)), ...[.725, -.72].map(x => flat(.34, .2, .003, shade(.85), x))];
 
-// Turn the panorama so its road runs along the bike.
-function turn(tex, by) {
-  const { data, width: w, height: h } = tex.image, shift = Math.round(by * w) * 4, n = w * 4;
-  for (let y = 0; y < h; y++) { const row = data.slice(y * n, y * n + n); data.set(row.subarray(n - shift), y * n); data.set(row.subarray(0, n - shift), y * n + shift); }
-  return tex;
-}
 let backdrop;
-const load = async res => turn(await new RGBELoader().loadAsync(`https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/${res}/rural_asphalt_road_${res}.hdr`), 0);
-function setBackdrop(tex) {
-  tex.anisotropy = 8;
-  if (backdrop) { backdrop.material.map.dispose(); backdrop.material.map = tex; place(); return; }
-  backdrop = new GroundedSkybox(tex, EYE, 90, 128);
-  backdrop.position.y = EYE - .002; scene.add(backdrop); place();
-}
-async function road() {
-  const tex = await load('2k');
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  roadEnv = tex; setBackdrop(tex.clone());
-  if (!touch) {                                                                // sharper scenery and reflections once they arrive
-    const fine = await load('4k');
-    fine.mapping = THREE.EquirectangularReflectionMapping;
-    roadEnv = fine; setBackdrop(fine.clone()); tex.dispose();
-  }
+async function road() {                                                        // the picture holds a quarter of the real brightness; only the sun is brighter than that
+  const map = await pic('road.webp');
+  backdrop = new GroundedSkybox(map, EYE, 90, 128); backdrop.material.color.setScalar(4);
+  backdrop.position.y = EYE - .002; scene.add(backdrop); reflect(false);
 }
 const fetchRoad = () => road().catch(e => console.warn('Scenery not available, keeping the plain backdrop.', e));
 
 /* ---------- switching between moon and road ---------- */
 let onMoon = true;
-const mirror = new THREE.CubeCamera(.1, 700, new THREE.WebGLCubeRenderTarget(touch ? 512 : 1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
-mirror.position.y = EYE;
+const mirrors = [false, true].map(() => { const c = new THREE.CubeCamera(.1, 700, new THREE.WebGLCubeRenderTarget(touch ? 512 : 1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); c.position.y = EYE; return c; });
+const blaze = new THREE.Mesh(new THREE.SphereGeometry(.6, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(15900, 14750, 13900) })); blaze.position.copy(SUN).multiplyScalar(60).y += EYE; blaze.visible = false; scene.add(blaze);   // the road's sun, for reflections only
 function place(there = onMoon) {
   moon.visible = there; plainSky.visible = !there && !backdrop; if (backdrop) backdrop.visible = !there;
   catcher.material.opacity = there ? 0 : .62;                                  // the moon's ground takes the shadow itself
-  scene.environment = there ? mirror.renderTarget.texture : roadEnv;
+  scene.environment = there ? mirrors[1].renderTarget.texture : roadEnv;
   const at = there ? MOON_SUN : SUN; sunDir.set(at.toArray()); sun.position.copy(at).multiplyScalar(6); sun.shadow.needsUpdate = true;
-  sun.color.set(there ? '#fffaf2' : '#fff1e0'); sun.intensity = there ? 6 : 4.5; fill.intensity = there ? .35 : .3;
+  sun.color.set(there ? '#fffaf2' : '#fff1e0'); sun.intensity = there ? 6 : 4.5; fill.intensity = there ? .35 : .3; dirty = true;
 }
-function reflect() {                                                           // photograph the moon for chrome and paint
-  const away = [bike, ...shades]; place(true); away.forEach(o => { o.visible = false; });
-  night.visible = false; panels.visible = true; mirror.update(renderer, scene); mirror.renderTarget.texture.needsPMREMUpdate = true;
-  away.forEach(o => { o.visible = true; }); night.visible = true; panels.visible = false; place();
+function reflect(there) {                                                      // photograph the surroundings for chrome and paint
+  const away = [bike, catcher, ...shades], c = mirrors[+there]; place(there); away.forEach(o => { o.visible = false; });
+  night.visible = false; panels.visible = there; blaze.visible = !there; 
+  c.update(renderer, scene); c.renderTarget.texture.needsPMREMUpdate = true; if (!there) roadEnv = c.renderTarget.texture;
+  away.forEach(o => { o.visible = true; }); night.visible = true; panels.visible = blaze.visible = false; place();
 }
-reflect();
+reflect(true);
 
 /* ---------- camera and controls ---------- */
 const camera = new THREE.PerspectiveCamera(36, 1, .05, 600);
 const controls = new OrbitControls(camera, renderer.domElement);
 Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: .6, maxDistance: 8, maxPolarAngle: PI / 2 - .03, autoRotateSpeed: .7 });
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let goal = null;
+let goal = null, dragged = false;
+const info = document.getElementById('info');
 function show(key, jump) {
   const { cam, at, text } = VIEWS[key], target = V(...at);
   // Step back on narrow screens so the whole bike still fits.
   const pos = V(...cam).sub(target).multiplyScalar(Math.max(1, 1.45 / camera.aspect)).add(target);
-  document.getElementById('info').textContent = text;
-  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.textContent === key));
+  info.textContent = key === 'Overview' && dragged ? '' : text;             // the hint is only needed once
+  document.querySelectorAll('nav button').forEach(b => { b.setAttribute('aria-pressed', b.textContent === key); if (b.textContent === key && !jump) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); });
   controls.autoRotate = key === 'Overview' && !calm;
   if (jump || calm) { camera.position.copy(pos); controls.target.copy(target); goal = null; }
   else goal = { pos, target };
@@ -1152,7 +1162,10 @@ for (const key in VIEWS) {
   const b = Object.assign(document.createElement('button'), { type: 'button', textContent: key, onclick: () => show(key) });
   document.querySelector('nav').append(b);
 }
-controls.addEventListener('start', () => { goal = null; controls.autoRotate = false; });
+controls.addEventListener('start', () => {
+  goal = null; controls.autoRotate = false; dragged = true;
+  if (info.textContent === VIEWS.Overview.text) info.textContent = '';
+});
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 if (!touch) {                                                                  // contact shading in gaps and corners
@@ -1171,15 +1184,15 @@ composer.addPass(glints);
 composer.addPass(new OutputPass());
 function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); dirty = true;
 }
 addEventListener('resize', resize);
 resize();
 show('Overview', true);
 
 // Brightness of each lamp material when switched on.
-const LAMPS = { Lights: [[M.glow, 6], [M.beam, 14], [M.reflector, .9], [M.tail, .16], [M.tailCore, 1.5], [M.led, 9]], Indicators: [[M.amber, .7], [M.amberCore, 4]] };
-const glowing = (key, on) => LAMPS[key].forEach(([m, v]) => { m.emissiveIntensity = on ? v : 0; });
+const LAMPS = { Lights: [[M.glow, 1.8], [M.beam, 14], [M.reflector, .9], [M.tail, .16], [M.tailCore, 1.5], [M.led, 9]], Indicators: [[M.amber, .7], [M.amberCore, 4]] };
+const glowing = (key, on) => LAMPS[key].forEach(([m, v]) => { const e = on ? v : 0; if (m.emissiveIntensity !== e) { m.emissiveIntensity = e; dirty = true; } });
 let blinking = false;
 // Headlight glare, strongest when looking straight into it
 const glare = new THREE.Sprite(new THREE.SpriteMaterial({ blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, color: new THREE.Color('#f4f6ff').multiplyScalar(2.5), map: canvasTex(256, 256, g => {
@@ -1201,12 +1214,35 @@ for (const key in LAMPS) {
 }
 {
   let fetched = false;
-  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Moon' });
-  b.setAttribute('aria-pressed', onMoon);
-  b.onclick = () => { onMoon = !onMoon; b.setAttribute('aria-pressed', onMoon); place(); if (!onMoon && !fetched) { fetched = true; fetchRoad(); } };
-  document.getElementById('lamps').append(b);
+  const group = Object.assign(document.createElement('div'), { id: 'scene', role: 'group', ariaLabel: 'Scene' });
+  for (const name of ['Moon', 'Road']) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+    b.setAttribute('aria-pressed', onMoon === (name === 'Moon'));
+    b.onclick = () => {
+      onMoon = name === 'Moon'; for (const o of group.children) o.setAttribute('aria-pressed', o === b); place();
+      if (!onMoon && !fetched) { fetched = true; fetchRoad(); }
+    };
+    group.append(b);
+  }
+  document.getElementById('lamps').append(group);
 }
 
+// Controls fade out after a while and come back with any input.
+let nap;
+const wake = () => {
+  document.body.classList.remove('idle'); clearTimeout(nap);
+  nap = setTimeout(() => document.querySelector(touch ? 'button:focus-visible' : 'button:hover, button:focus-visible') ? wake() : document.body.classList.add('idle'), 8000);
+};
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') wake(); });
+addEventListener('pointerup', () => setTimeout(wake, 80));                     // after the tap's own click, so it can't press what just appeared
+for (const e of ['keydown', 'focusin', 'wheel', 'click']) addEventListener(e, wake, { passive: true });
+wake();
+
+// Full sharpness when still. While moving, less if this computer can't keep up.
+const FULL = renderer.getPixelRatio(), starSize = starlight.size;
+let ratio = FULL, moving = FULL, rest = 1, pace = 0, frames = 0;               // moving: sharpness found to be fast enough, rest: seconds since the last movement
+const sharpen = r => { if (r !== ratio) { ratio = r; composer.setPixelRatio(r); starlight.size = starSize * r / FULL; dirty = true; } };
+let moved = true; controls.addEventListener('change', () => { moved = true; });   // not update()'s answer: zooming moves the camera between two pictures
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .1);
@@ -1220,6 +1256,16 @@ renderer.setAnimationLoop(() => {
   }
   if (blinking) glowing('Indicators', clock.elapsedTime % .7 < .37);
   controls.update(dt);
+  if (moved) {
+    moved = false;
+    if (rest) frames = pace = 0;                                               // just started
+    rest = 0; dirty = true; pace += dt;
+    // ponytail: only ever steps down; a browser capped at 30 fps ends up at the lowest step, reload to start over
+    if (++frames === 20) { if (pace / 20 > .022) moving = Math.max(1, moving * .87); frames = pace = 0; }
+    sharpen(moving);
+  } else if ((rest += dt) > .15) sharpen(FULL);
+  if (!dirty) return;                                                          // nothing changed: keep the last picture
+  dirty = false;
   glare.material.opacity = Math.max(0, camera.position.clone().sub(lampAt).normalize().dot(ahead)) ** 3; glare.visible = M.beam.emissiveIntensity > 0;
   composer.render();
 });
