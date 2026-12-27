@@ -47,9 +47,16 @@
     nav { flex-wrap: nowrap; width: 100vw; margin: -4px -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
     nav button { flex: none; }
   }
-  #lamps, #scene, footer { transition: opacity .3s; }
-  .idle :is(#lamps, #scene, footer) { opacity: 0; transition-duration: 1s; }
-  .idle :is(#lamps, #scene, nav) { pointer-events: none; }                             /* a tap on a hidden button only brings it back */
+  #pad { position: fixed; inset: auto 16px 92px; display: flex; gap: 8px; pointer-events: none; }                     /* riding with the thumbs */
+  #pad[hidden] { display: none; }
+  #pad button { width: 60px; height: 60px; padding: 0; font-size: 22px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #pad button:nth-child(3) { margin-left: auto; }
+  #pad button:active { background: var(--chrome); color: #0c0c0d; }
+  #pad:not([hidden]) ~ footer #info { margin-bottom: 84px; }
+  @media (max-height: 460px) { #pad:not([hidden]) ~ footer #info { margin: 0 156px; } }                              /* phone on its side: text between the buttons */
+  #lamps, #scene, #pad, footer { transition: opacity .3s; }
+  .idle :is(#lamps, #scene, #pad:not(.riding), footer) { opacity: 0; transition-duration: 1s; }
+  .idle :is(#lamps, #scene, #pad:not(.riding) button, nav) { pointer-events: none; }                             /* a tap on a hidden button only brings it back */
   button { font: inherit; color: var(--ink); background: var(--glass); border: 1px solid rgb(227 229 232 / .28); border-radius: 8px; padding: 8px 16px; min-height: 44px; cursor: pointer; }
   button:hover { border-color: var(--chrome); }
   button:focus-visible { outline: 2px solid var(--chrome); outline-offset: 2px; }
@@ -67,6 +74,7 @@
 <header><h1>Bonneville T120</h1></header>
 <div id="lamps"></div>
 <div id="scene" role="group" aria-label="Scene"></div>
+<div id="pad" role="group" aria-label="Ride" hidden></div>
 <footer>
   <p id="info" aria-live="polite">Loading the bike…</p>
   <nav aria-label="Views"></nav>
@@ -121,7 +129,7 @@ const sunDir = new Float32Array(3); THREE.ShaderLib.physical.uniforms.sunDir = {
       vec3 q = p - d * max( p.y, .002 ) / d.y;
       look = normalize( q - vec3( 0., ${EYE.toFixed(2)}, 0. ) );
       vec3 h = q - sunDir * q.z / sunDir.z;         // does the bike shade this bit of road?
-      dim = 1. - .62 * step( q.z, 0. ) * within( h.xy, vec2( -1., -.1 ), vec2( .98, .98 ), w );
+      dim = 1. - .62 * step( q.z * sunDir.z, 0. ) * within( h.xy, vec2( -1., -.1 ), vec2( .98, .98 ), w );
       dim *= 1. - .8 * exp( -pow( length( q.xz * vec2( .95, 3.6 ) ), 3. ) );
     }
     float s = p.z < 0. ? -1. : 1.;
@@ -424,6 +432,10 @@ function disc(x, y, z, r) {
   })]).position.add(V(x, y));                                                   // ABS ring
   for (let i = 0; i < 6; i++) { const c = at(.27, i / 6 * 2 * PI); bolt(x + c.x, y + c.y, z + sign(z) * .004, .005, .003); }
 }
+const hub = (x, y, make, z = 0) => {                                                  // whatever make() adds can spin around (x, y)
+  const home = cur, axle = new THREE.Group(), parts = cur = new THREE.Group();
+  axle.position.set(x, y, z); parts.position.set(-x, -y, -z); axle.add(parts); home.add(axle); make(); cur = home; return axle;
+};
 function wheel(x, R, w, rim) {
   const y = R, a = V(x, y, 0), b = V(x, y, 1), h = w / 2;
   const prof = new THREE.SplineCurve([[rim, -h * .72], [rim + .02, -h * .95], [(rim + R) / 2 + .01, -h], [R - .014, -h * .72], [R, 0],
@@ -449,12 +461,12 @@ const fender = (x, y, R, a0, a1, hw, flat = 9) => surface((u, v) => {
 /* ---------- front end (steers as one piece) ---------- */
 const AXLE = V(.725, .319), UP = V(-.43, .903).normalize();
 const fork = (d, z = 0) => AXLE.clone().addScaledVector(UP, d).setZ(z);
-const front = cur = new THREE.Group();
-wheel(AXLE.x, .319, .1, .245);
+const front = cur = new THREE.Group(), needles = [];                            // rev counter and speedometer
+const point = (needle, k) => { needle.rotation.y = -(.78 + 1.44 * k) * PI; };   // k: 0 to 1 along the scale
+const frontWheel = hub(AXLE.x, AXLE.y, () => { wheel(AXLE.x, .319, .1, .245); sides(s => disc(AXLE.x, AXLE.y, s * .07, .155)); });
 const strap = (c, h, a) => { const w = Math.hypot(1, .88 * c), q = .3482 - .03 * c * c + h / w; return [.725 + q * cos(a), .319 + q * sin(a), c * .067 + h * .88 * c / w]; };   // point h above the front fender
 fender(AXLE.x, AXLE.y, .348, 1.06, 3.05, .066);
 sides(s => {
-  disc(AXLE.x, AXLE.y, s * .07, .155);
   lathe([[0, -.03], [.02, -.028], [.027, -.012], [.027, .02], [.025, .06], [.027, .2], [.031, .25], [.031, .3]], fork(0, s * .1), fork(1, s * .1), M.black);
   rod(V(AXLE.x, AXLE.y, s * .12), V(AXLE.x, AXLE.y, s * .1315), .017, M.cast, .0165, 32); rod(V(AXLE.x, AXLE.y, s * .1315), V(AXLE.x, AXLE.y, s * .133), .0125, M.steel, undefined, 28); rod(V(AXLE.x, AXLE.y, s * .1325), V(AXLE.x, AXLE.y, s * .1336), .0075, M.rubber, undefined, 6);
   for (const d of [.034, .056]) screw(fork(d, s * .1).add(V(-.024, -.011)), V(-.903, -.43), .0055, .006);                              // axle pinch bolts
@@ -509,10 +521,12 @@ sides(s => {
     g.fillStyle = '#93a596'; g.fillRect(-118, 120, 236, 96); g.fillStyle = '#1b211c'; g.font = '600 66px Menlo, monospace'; g.fillText(s > 0 ? 'N' : '12:08', 0, 171);
     g.fillStyle = '#eceae2'; g.font = '600 34px "Avenir Next", Avenir, sans-serif'; g.fillText(s > 0 ? 'rpm x1000' : 'km/h', 0, -190);
     [['#3a1512', -150], ['#3b2a10', -75], ['#123018', 75], ['#13233f', 150]].forEach(([c, x]) => { g.save(); g.translate(x, 48 + abs(x) * -.2); ring(24, '#11161a'); ring(19, c); g.restore(); });   // warning lamps, off
-    g.rotate(.78 * PI); g.fillStyle = '#f4f2ec'; g.beginPath(); g.moveTo(-40, -13); g.lineTo(430, -4); g.lineTo(430, 4); g.lineTo(-40, 13); g.fill(); ring(46, '#0a0a0b');
+    ring(46, '#0a0a0b');
   });
   const dial = add(new THREE.CircleGeometry(.045, 40).rotateX(-PI / 2).rotateY(-PI / 2), phys('#fff', .5, { map: face, clearcoat: 1, clearcoatRoughness: .02 }));
   aim(dial, g1.clone().lerp(g0, -.02), g1.clone().lerp(g0, -2));
+  const needle = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[42, -11], [430, -4], [430, 4], [42, 11]].map(([x, y]) => new THREE.Vector2(x, y).multiplyScalar(.045 / 512)))).rotateX(-PI / 2).rotateY(-PI / 2).translate(0, .0004, 0), std('#f4f2ec', 0, .5));
+  dial.add(needle); needles.push(needle); point(needle, 0);
   aim(add(new THREE.TorusGeometry(.047, .005, 12, 48).rotateX(PI / 2), M.chrome), g1, g1.clone().lerp(g0, -2));
   // Bar end: grip, switchgear, lever, mirror
   rod(V(.305, 1.074, s * .285), V(.25, 1.06, s * .4), .017, M.rubber);
@@ -613,8 +627,7 @@ cur = bike;
 
 /* ---------- rear end ---------- */
 const RX = -.72, RY = .321;
-wheel(RX, RY, .15, .235);
-disc(RX, RY, -.088, .127);
+const rearWheel = hub(RX, RY, () => { wheel(RX, RY, .15, .235); disc(RX, RY, -.088, .127); });
 // Chain drive: sprocket, chain laid link by link around both sprockets, guard
 const CZ = .083, FX = -.155, FY = .372, QR = .0886, QF = .036;
 {
@@ -725,9 +738,11 @@ const core = add(new THREE.PlaneGeometry(.19, .33), std('#fff', .4, .6, { map: c
   g.fillStyle = '#060606'; g.fillRect(0, 0, w, h);
   for (let y = 0; y < h; y += 14) { g.fillStyle = '#2b2b2d'; g.fillRect(0, y, w, 5); g.fillStyle = '#161617'; for (let x = 0; x < w; x += 5) g.fillRect(x, y + 5, 2, 9); }
 }) }), V(.3512, .4667, 0)); core.rotation.set(0, PI / 2, 0); core.rotateX(.2);
-tube([V(-.02, .24, -.11), V(-.06, .13, -.2), V(-.09, .035, -.265)], .011, M.frame); // side stand with its springs
+const stand = hub(-.02, .24, () => {                                            // side stand with its springs and foot
+  tube([V(-.02, .24, -.11), V(-.06, .13, -.2), V(-.09, .035, -.265)], .011, M.frame); box(-.09, .034, -.27, .07, .008, .035, M.frame, .003);
+  spring(V(-.006, .215, -.137), V(-.048, .1, -.238), .0065, 14, .0014, M.steel); tube([V(-.07, .085, -.236), V(-.1, .075, -.245), V(-.122, .072, -.252)], .005, M.frame);
+}, -.11), FOLDED = new THREE.Quaternion().setFromUnitVectors(V(-.07, -.205, -.155).normalize(), V(-.97, .02, -.2).normalize());   // swung back along the frame
 box(-.02, .235, -.108, .05, .05, .022, M.frame, .006); bolt(-.012, .24, -.12, .008, .008);
-spring(V(-.006, .215, -.137), V(-.048, .1, -.238), .0065, 14, .0014, M.steel); tube([V(-.07, .085, -.236), V(-.1, .075, -.245), V(-.122, .072, -.252)], .005, M.frame);
 sides(s => {                                                                   // centre stand, folded up
   tube([V(-.2, .185, s * .075), V(-.26, .165, s * .09), V(-.44, .142, s * .118)], .0115, M.frame);
   box(-.455, .139, s * .12, .05, .016, .036, M.frame, .006); bolt(-.2, .185, s * .088, .008, .008);
@@ -735,7 +750,6 @@ sides(s => {                                                                   /
 });
 rod(V(-.3, .155, -.095), V(-.3, .155, .095), .011, M.frame);
 tube([V(-.36, .152, -.106), V(-.38, .135, -.16), V(-.37, .13, -.215)], .009, M.frame); box(-.367, .134, -.222, .035, .012, .03, M.rubber, .004);
-box(-.09, .034, -.27, .07, .008, .035, M.frame, .003);
 
 sides(s => { box(.335, .47, s * .114, .036, .37, .014, M.cast, .005).rotation.z = -.2; }); rod(V(.37, .645, .09), V(.374, .668, .09), .014, M.cast); rod(V(.374, .666, .09), V(.3756, .674, .09), .018, M.steel, undefined, 24); // radiator tanks and cap
 lathe([[0, 0], [.02, 0], [.036, .012], [.038, .016], [.038, .022], [.035, .024], [.024, .021], [.01, .025], [0, .025]], V(.292, .535, -.098), V(.31, .53, -1), M.black, 40);   // horn
@@ -1027,13 +1041,15 @@ cur = bike;
 
 /* ---------- the moon ---------- */
 const MOON_SUN = V(.66, .43, .62).normalize();                                 // low, for long shadows
-const moon = new THREE.Group(), night = new THREE.Group(), panels = new THREE.Group(); scene.add(moon, panels); moon.add(night); panels.visible = false;
+const moon = new THREE.Group(), night = new THREE.Group(), panels = new THREE.Group(); scene.add(moon, panels);
+const heavens = new THREE.Group(); moon.add(heavens); heavens.add(night);                                                            // stays around the bike: too far away to get closer panels.visible = false;
 const starlight = new THREE.PointsMaterial({ size: 3 * renderer.getPixelRatio(), sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, map: canvasTex(32, 32, g => {
   const c = g.createRadialGradient(16, 16, 0, 16, 16, 16); c.addColorStop(0, '#fff'); c.addColorStop(.3, 'rgb(255 255 255 / .7)'); c.addColorStop(1, 'rgb(255 255 255 / 0)'); g.fillStyle = c; g.fillRect(0, 0, 32, 32);
 }) });
 for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  // two soft lights that only show up as reflections: black paint needs something to mirror
   const m = new THREE.Mesh(new THREE.PlaneGeometry(17, 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k) })); m.position.set(0, 8, z); m.lookAt(0, EYE, 0); panels.add(m);
 }
+let lie = () => 0, rocks = [];                                                 // height of the moon's ground, and stones too big to ride over: [x, z, radius]
 function moonscape() {                                                         // built when it is first asked for
   let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const mix = THREE.MathUtils.lerp, ease = THREE.MathUtils.smoothstep;
@@ -1050,6 +1066,7 @@ function moonscape() {                                                         /
   for (let k = 0; k <= rings; k++) for (let i = 0; i <= n; i++) { const R = k ? .5 * Math.exp((k - 1) / (rings - 1) * Math.log(840)) : 0, a = i / n * 2 * PI, x = R * cos(a), z = R * sin(a); pos.push(x, height(x, z), z); }
   for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) { const a = k * (n + 1) + i, b = a + n + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
   const land = new THREE.BufferGeometry(); land.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); land.setIndex(index); land.computeVertexNormals();
+  for (let k = 0, N = land.attributes.normal; k <= rings; k++) { const a = k * (n + 1), b = a + n, m = V().fromBufferAttribute(N, a).add(V().fromBufferAttribute(N, b)).normalize(); N.setXYZ(a, ...m); N.setXYZ(b, ...m); }   // no seam where the circle closes
   const dust = new THREE.MeshLambertMaterial({ color: '#8f8c88' });
   // Fine relief is computed per pixel: small craters, grains, the tyre track and a line of boot prints.
   dust.onBeforeCompile = s => {
@@ -1088,7 +1105,7 @@ function moonscape() {                                                         /
   const ground = new THREE.Mesh(land, dust); ground.receiveShadow = true; ground.renderOrder = .5; moon.add(ground);   // after the bike, so hidden ground costs nothing
 
   // Height of the drawn ground, read from its own grid
-  const lie = (x, z) => {
+  lie = (x, z) => {
     const R = Math.hypot(x, z), k = Math.min(rings - 1.001, Math.max(1, 1 + Math.log(Math.max(R, .5) / .5) / Math.log(840) * (rings - 1))), i = (Math.atan2(z, x) / 2 / PI + 1) % 1 * n, a = k | 0, b = Math.min(i | 0, n - 1);
     const y = (k, i) => pos[(k * (n + 1) + i) * 3 + 1];
     return mix(mix(y(a, b), y(a + 1, b), k - a), mix(y(a, b + 1), y(a + 1, b + 1), k - a), i - b);
@@ -1106,6 +1123,7 @@ function moonscape() {                                                         /
   for (let i = 0; i < N; i++) {
     const s = Math.min(.7, .022 * rnd() ** -.8), d = 2.3 * Math.exp(rnd() * 3.2) + s * 12, a = rnd() * 2 * PI, x = d * cos(a), z = d * sin(a);
     const m = new THREE.Matrix4().compose(V(x, lie(x, z) + s * .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6)), V(s, s * (.6 + .3 * rnd()), s * (.7 + .3 * rnd())));
+    if (s > .15) rocks.push([x, z, s * .85]);
     const kind = kinds[+(s > .2)]; kind.setMatrixAt(kind.count++, m);
     const g = kind.geometry.clone().applyMatrix4(m), p = g.attributes.position; g.deleteAttribute('normal');
     for (let j = 0; j < p.count; j++) {
@@ -1121,23 +1139,25 @@ function moonscape() {                                                         /
   for (let i = 0; i < 2600; i++) { const y = rnd(), a = rnd() * 2 * PI, q = Math.sqrt(1 - y * y), b = .08 + .9 * rnd() ** 7; stars.push(500 * q * cos(a), 500 * y, 500 * q * sin(a)); tint.push(b, b * (.92 + .08 * rnd()), b * (.85 + .3 * rnd())); }
   const sky = new THREE.BufferGeometry(); sky.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3)); sky.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
   night.add(new THREE.Points(sky, starlight));
-  const disc = new THREE.Mesh(new THREE.SphereGeometry(4.5, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 58, 54) })); disc.position.copy(MOON_SUN).multiplyScalar(500); moon.add(disc);
+  const disc = new THREE.Mesh(new THREE.SphereGeometry(4.5, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 58, 54) })); disc.position.copy(MOON_SUN).multiplyScalar(500); heavens.add(disc);
 
   // Earth, over twice its real size in the sky
   pic('earth.webp').then(map => {                                              // clouds are painted on: a second sphere would flicker
     const earth = new THREE.Mesh(new THREE.SphereGeometry(21, 64, 48), new THREE.MeshLambertMaterial({ map }));
-    earth.position.set(-.45, .145, -.87).normalize().multiplyScalar(480); earth.rotation.set(.4, 2.2, .3); moon.add(earth); reflect('Moon');
+    earth.position.set(-.45, .145, -.87).normalize().multiplyScalar(480); earth.rotation.set(.4, 2.2, .3); heavens.add(earth);
+    moon.position.set(0, 0, 0); moon.rotation.y = 0; heavens.position.set(0, 0, 0); reflect('Moon'); if (here === 'Moon') pose();
   }).catch(e => console.warn('Earth not available.', e));
   mirrors.Moon = surround(); reflect('Moon');
 }
 
 /* ---------- surroundings: a real country road under a cloudy summer sky (Poly Haven "Rural Asphalt Road", CC0) ---------- */
-const flat = (w, d, y, material, x = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-PI / 2), material); m.position.set(x, y, 0); m.renderOrder = 1; scene.add(m); return m; };
+const under = new THREE.Group(); scene.add(under);                              // lies on the ground below the bike
+const flat = (w, d, y, material, x = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-PI / 2), material); m.position.set(x, y, 0); m.renderOrder = 1; under.add(m); return m; };
 const catcher = flat(8, 8, .001, new THREE.ShadowMaterial({ opacity: .62, depthWrite: false }));
 catcher.receiveShadow = true;
 // Soft darkening where the bike blocks the sky, stronger at the tyres
 const soft = canvasTex(256, 256, g => { const l = g.createRadialGradient(128, 128, 0, 128, 128, 128); l.addColorStop(0, 'rgb(0 0 0 / 1)'); l.addColorStop(.4, 'rgb(0 0 0 / .5)'); l.addColorStop(1, 'rgb(0 0 0 / 0)'); g.fillStyle = l; g.fillRect(0, 0, 256, 256); });
-const shade = opacity => new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity, depthWrite: false });
+const shade = opacity => new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -40 });
 const shades = [flat(2.7, .95, .002, shade(.5)), ...[.725, -.72].map(x => flat(.34, .2, .003, shade(.85), x))];
 
 let backdrop;
@@ -1164,6 +1184,7 @@ function place(name = here) {
   catcher.material.opacity = day ? .62 : 0;                                    // elsewhere the ground takes the shadow itself
   scene.environment = day ? roadEnv : mirrors[name].renderTarget.texture;
   [scene.fog.near, scene.fog.far] = name === 'Rain' ? [6, 75] : [1e5, 2e5];
+  scene.environmentRotation.y = 0;
   sunDir.set(name === 'Rain' ? [1e3, 0, 1] : at.toArray()); sun.position.copy(at).multiplyScalar(6); sun.shadow.needsUpdate = true;
   sun.color.set(color); sun.intensity = power; fill.color.set(bounce); fill.position.set(...from); fill.intensity = weak; dirty = true;
 }
@@ -1182,12 +1203,12 @@ const camera = new THREE.PerspectiveCamera(36, 1, .05, 600);
 const controls = new OrbitControls(camera, renderer.domElement);
 Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: .6, maxDistance: 8, maxPolarAngle: PI / 2 - .03, autoRotateSpeed: .7 });
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let goal = null, dragged = false;
+let goal = null, dragged = false, chase = false;                               // chase: the camera follows the ride
 const info = document.getElementById('info');
 function show(key, jump) {
   const { cam, at, text } = VIEWS[key], target = V(...at);
-  // Step back on narrow screens so the whole bike still fits.
-  const pos = V(...cam).sub(target).multiplyScalar(Math.max(1, 1.45 / camera.aspect)).add(target);
+  const pos = V(...cam).sub(target).multiplyScalar(Math.max(1, 1.45 / camera.aspect)).add(target);   // step back on narrow screens so the whole bike still fits
+  chase = false;
   info.textContent = key === 'Overview' && dragged ? '' : text;             // the hint is only needed once
   document.querySelectorAll('nav button').forEach(b => { b.setAttribute('aria-pressed', b.textContent === key); if (b.textContent === key && !jump) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' }); });
   controls.autoRotate = key === 'Overview' && !calm;
@@ -1199,7 +1220,7 @@ for (const key in VIEWS) {
   document.querySelector('nav').append(b);
 }
 controls.addEventListener('start', () => {
-  goal = null; controls.autoRotate = false; dragged = true;
+  goal = null; controls.autoRotate = chase = false; dragged = true;
   if (info.textContent === VIEWS.Overview.text) info.textContent = '';
 });
 // Phones draw straight to the screen: the off-screen pictures are too much for some of them.
@@ -1246,6 +1267,148 @@ lights.onclick = () => {
   lights.setAttribute('aria-pressed', on); LAMPS.forEach(([m, v]) => { m.emissiveIntensity = on ? v : 0; }); dirty = true;
 };
 document.getElementById('lamps').append(lights);
+
+/* ---------- riding on the moon ----------
+   The bike stays where it is and the moon moves below it, so light, reflections and camera keep working as they are. */
+const RIDE = { top: 14, speedUp: 5, brake: 14, coast: 1.2, grip: 4.5, gravity: 1.62, hop: 1.6, edge: 120 };   // m/s, m/s², m; hop: fastest take-off upwards, m/s
+const BASE = AXLE.x - RX, START = { x: RX, z: 0, y: 0, v: 0, yaw: 0, turn: .16, lean: bike.rotation.x, pitch: 0, fold: 0, rpm: 0 };   // x, z: where the rear wheel stands
+const wheels = [0, 1].map(() => ({ y: 0, vy: 0 }));                            // rear and front: how high each one is, and how fast it rises
+const ride = { ...START }, held = new Set();
+bike.rotation.order = 'ZXY';
+const PUFF = 1600, puff = { at: new Float32Array(PUFF * 3).fill(-1e3), v: new Float32Array(PUFF * 3), next: 0, live: 0 };   // dust thrown up: no air, so every grain flies a clean arc
+const cloud = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(puff.at, 3)), new THREE.PointsMaterial({ size: .018, map: starlight.map, color: '#a5a19b', transparent: true, opacity: .8, depthWrite: false }));
+const MARKS = 8000, trail = { at: new Float32Array(MARKS * 12), next: 0 };     // tyre tracks: a ribbon of short quads on the ground, the oldest are used again
+const ribbon = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(trail.at, 3));
+ribbon.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(MARKS * 8).map((_, i) => [0, 0, 1, 0, 0, 1, 1, 1][i % 8]), 2));
+ribbon.setIndex(Array.from({ length: MARKS }, (_, i) => [0, 1, 2, 1, 3, 2].map(k => i * 4 + k)).flat());
+const tracks = new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...both, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30, map: canvasTex(64, 64, g => {
+  g.fillStyle = 'rgb(0 0 0 / .3)'; g.fillRect(6, 0, 52, 64); g.strokeStyle = 'rgb(0 0 0 / .4)'; g.lineWidth = 9;
+  for (let y = -32; y < 96; y += 32) { g.beginPath(); g.moveTo(8, y + 20); g.lineTo(32, y); g.lineTo(56, y + 20); g.stroke(); }
+}) }));
+cloud.frustumCulled = tracks.frustumCulled = false; moon.add(cloud, tracks);
+const treads = [{ d: 0, w: .06 }, { d: BASE, w: .045 }];                       // rear and front
+function mark(t, x, z, on) {                                                   // d: distance ahead of the rear wheel, w: half width
+  if (!on || !t.x) { t.edge = null; t.x = on ? x : 0; t.z = z; return; }
+  const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz); if (l < .12) return;
+  const edge = [1, -1].flatMap(s => { const a = x - s * t.w * dz / l, b = z + s * t.w * dx / l; return [a, lie(a, b) + .004, b]; });
+  if (t.edge) {
+    const i = trail.next * 12, a = ribbon.attributes.position; trail.next = (trail.next + 1) % MARKS;
+    trail.at.set(t.edge, i); trail.at.set(edge, i + 6); a.addUpdateRange(i, 12); a.needsUpdate = true;
+  }
+  t.edge = edge; t.x = x; t.z = z;
+}
+function kick(n, x, y, z, back, up) {                                          // n grains; back: speed along the track, up: how high
+  for (; n > 0; n--) {
+    const i = puff.next * 3, c = cos(ride.yaw), s = -sin(ride.yaw), k = back * Math.random(), side = (Math.random() - .5) * (.4 + up * .5); puff.next = (puff.next + 1) % PUFF;
+    puff.at.set([x, y + .03, z], i); puff.v.set([c * k - s * side, up * (.2 + Math.random()), s * k + c * side], i);
+  }
+  puff.live = 4;
+}
+const views = [...document.querySelectorAll('nav button')];                     // while riding, these make room for two others
+let first = false;                                                             // see the ride through the rider's eyes?
+const seats = ['Third person', 'First person'].map((name, i) => {
+  const pick = () => { first = !!i; chase = true; seats.forEach((b, k) => b.setAttribute('aria-pressed', k === i)); };
+  return Object.assign(document.createElement('button'), { type: 'button', textContent: name, hidden: true, onclick: pick, onpointerdown: pick });   // pointerdown: a second finger makes no click while the first holds the gas
+});
+document.querySelector('nav').append(...seats);
+function look() {                                                              // from the rider's head, which leans only half as far as the bike
+  bike.updateMatrixWorld(); camera.position.copy(bike.localToWorld(V(-.3, 1.44))); goal = null;
+  controls.target.copy(camera.position).add(V(cos(ride.pitch - .24), sin(ride.pitch - .24)).multiplyScalar(.9));   // dragging goes on from here after the ride
+  camera.up.set(0, cos(ride.lean / 2), sin(ride.lean / 2)); camera.lookAt(controls.target); camera.up.set(0, 1, 0);
+}
+function pose() {                                                              // put moon, bike and light where the ride says
+  const { x, y, z, yaw, turn, lean, pitch } = ride, c = cos(yaw), s = -sin(yaw), at = V(x - RX * c, y, z - RX * s);
+  moon.rotation.y = scene.environmentRotation.y = -yaw; moon.position.copy(at).applyAxisAngle(V(0, 1), -yaw).negate(); heavens.position.copy(at);
+  bike.rotation.set(lean, 0, pitch); under.rotation.z = pitch; steer.quaternion.setFromAxisAngle(UP, turn);
+  point(needles[0], ride.rpm / 9); point(needles[1], abs(ride.v) * 3.6 / 220);
+  stand.quaternion.identity().slerp(FOLDED, THREE.MathUtils.smoothstep(ride.fold, 0, 1));
+  views.forEach(b => { b.hidden = ride.fold > 0; }); seats.forEach((b, i) => { b.hidden = !ride.fold; b.setAttribute('aria-pressed', first === !!i); });
+  pad.classList.toggle('riding', ride.fold > 0);                               // the thumbs need them, even after a while
+  under.visible = y - lie(at.x, at.z) < .15 || !y;
+  if (here === 'Moon') { const d = MOON_SUN.clone().applyAxisAngle(V(0, 1), -yaw); sun.position.copy(d).multiplyScalar(6); if (abs(d.z) < .02) d.z = .02; sunDir.set(d.toArray()); }
+  sun.shadow.needsUpdate = true;
+  glare.getWorldPosition(lampAt); ahead.copy(H1).sub(H0).transformDirection(front.matrixWorld); dirty = true;
+}
+function park() { Object.assign(ride, START); wheels.forEach(w => { w.y = w.vy = 0; }); held.clear(); chase = false; treads.forEach(t => { t.x = 0; }); puff.at.fill(-1e3); cloud.geometry.attributes.position.needsUpdate = true; puff.live = 0; pose(); }
+function go(dt) {
+  const gas = held.has('gas'), brake = held.has('brake'), way = held.has('left') - held.has('right'), still = !gas && !brake && abs(ride.v) < .05;
+  if (still && !way && ride.v === 0 && wheels.every(w => !w.vy) && !puff.live && !ride.fold && ride.rpm < .01 && abs(ride.lean - START.lean) < .001) return;
+  const { top, speedUp, brake: stop, coast, grip, gravity, hop, edge } = RIDE, follow = q => 1 - Math.exp(-dt * q);
+  const c = cos(ride.yaw), s = -sin(ride.yaw);
+  const floor = () => { const c = cos(ride.yaw), s = -sin(ride.yaw); return [lie(ride.x, ride.z), lie(ride.x + BASE * c, ride.z + BASE * s)]; };
+  const from = floor(), flying = wheels.every((w, i) => w.y - from[i] > .02);
+  if (!flying) {
+    if (gas) ride.v += (ride.v < 0 ? stop : speedUp * (1 - ride.v / top)) * dt;
+    else if (brake) ride.v = ride.v > 0 ? Math.max(0, ride.v - stop * dt) : Math.max(-1.5, ride.v - 2 * dt);
+    else ride.v = sign(ride.v) * Math.max(0, abs(ride.v) - coast * dt);
+  }
+  ride.turn += (still && !way ? 0 : way * Math.min(.55, Math.atan(BASE * grip / Math.max(ride.v ** 2, .01))) - ride.turn) * follow(5);
+  const spin = ride.v * Math.tan(ride.turn) / BASE;                            // how fast the bike turns, on purpose also in the air: more fun
+  ride.yaw += spin * dt; ride.x += c * ride.v * dt; ride.z += s * ride.v * dt;
+  for (const [x, z, q] of rocks) for (const d of [0, BASE]) {                  // big stones push the wheel aside
+    const dx = ride.x + c * d - x, dz = ride.z + s * d - z, l = Math.hypot(dx, dz), hit = q + (d ? .3 : .15) - l;
+    if (hit > 0 && l) { ride.x += dx / l * hit; ride.z += dz / l * hit; ride.v *= Math.exp(-dt * 12); }
+  }
+  const R = Math.hypot(ride.x, ride.z);
+  if (R > edge) { ride.x *= edge / R; ride.z *= edge / R; ride.v *= Math.exp(-dt * 2); }   // the finely built ground ends here
+
+  // Each wheel falls and lands on its own, so the nose stays up when it leaves a crater's edge first.
+  const under = floor(), touches = [0, 1].map(i => {
+    const w = wheels[i], was = w.y; w.vy -= gravity * dt; w.y += w.vy * dt; if (w.y > under[i]) return w.y - under[i] < .04;
+    if (flying && w.vy < -.5) kick(200, ride.x + i * BASE * c, under[i], ride.z + i * BASE * s, ride.v * .6, .9);   // landing
+    w.y = under[i]; w.vy = still ? 0 : THREE.MathUtils.clamp((w.y - was) / dt, -5, 5); return true;
+  });
+  const [rear, nose] = wheels;
+  if (!touches[0] && !touches[1]) {                                            // in the air: not too high, and hardly turning over
+    const up = Math.min((rear.vy + nose.vy) / 2, hop), tip = THREE.MathUtils.clamp((nose.vy - rear.vy) / 2, -.1, .1) * Math.exp(-dt * .7);
+    rear.vy = up - tip; nose.vy = up + tip;
+  }
+  ride.pitch = Math.atan2(nose.y - rear.y, BASE); ride.y = rear.y - RX * Math.tan(ride.pitch);
+  ride.lean += (still ? START.lean - ride.lean : -Math.atan(ride.v * spin / 7) - ride.lean) * follow(still ? 4 : 7);
+  if (still) ride.v = 0;
+  ride.fold = THREE.MathUtils.clamp(ride.fold + (still ? -3 : 3) * dt, 0, 1);   // side stand
+  const gear = [4.5, 8, 12, 17].find(q => q > ride.v);                          // changes up at 4500 rpm; off when parked
+  ride.rpm += ((ride.fold ? Math.max(1, 4.5 * abs(ride.v) / gear) : 0) - ride.rpm) * follow(10);
+  frontWheel.rotation.z -= ride.v * dt / AXLE.y; rearWheel.rotation.z -= ride.v * dt / RY;
+
+  const h = [cos(ride.yaw), -sin(ride.yaw)];
+  treads.forEach((t, i) => mark(t, ride.x + h[0] * t.d, ride.z + h[1] * t.d, touches[i]));
+  if (touches[0] && ride.v > 1 && Math.random() < dt * 60) kick(gas ? 14 : 5, ride.x, under[0], ride.z, -ride.v * .25, (gas ? .25 : .12) * Math.min(ride.v, 9));
+  if (puff.live) {
+    puff.live = Math.max(0, puff.live - dt);
+    for (let i = 0; i < PUFF * 3; i += 3) if (puff.at[i + 1] > -99) {
+      puff.v[i + 1] -= gravity * dt; for (let k = 0; k < 3; k++) puff.at[i + k] += puff.v[i + k] * dt;
+      if (puff.v[i + 1] < 0 && puff.at[i + 1] < lie(puff.at[i], puff.at[i + 2])) puff.at[i + 1] = -1e3;
+    }
+    cloud.geometry.attributes.position.needsUpdate = true;
+  }
+  pose(); moved = true;
+  if (chase && !first) {                                                                 // swings out a little in bends
+    const target = V(.5, .75), pos = V(-5, .7, .35).multiplyScalar(Math.min(1.7, Math.max(1, 1.2 / camera.aspect))).applyAxisAngle(V(0, 1), -spin * .35).add(target);
+    goal = { pos, target };
+  }
+}
+const press = (what, on) => {
+  if (!on) return held.delete(what);
+  if (here !== 'Moon') return;
+  if (!chase && !ride.v && (what === 'gas' || what === 'brake')) { chase = true; controls.autoRotate = false; views.forEach(b => b.setAttribute('aria-pressed', false)); }
+  info.textContent = ''; held.add(what);
+};
+const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
+  if (e.key === 'Meta') held.clear();                                         // macOS doesn't report keys let go while Cmd is down
+  const what = KEYS[e.code]; if (!what || type === 'keydown' && (here !== 'Moon' || e.ctrlKey || e.metaKey || e.altKey)) return;
+  if (type === 'keydown') { e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; }   // not further, so the buttons can fade out while riding
+  press(what, type === 'keydown');
+});
+addEventListener('blur', () => held.clear());
+const pad = document.getElementById('pad');
+for (const [what, sign, name] of [['left', '◀', 'Steer left'], ['right', '▶', 'Steer right'], ['brake', '▼', 'Brake'], ['gas', '▲', 'Accelerate']]) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: sign + '\uFE0E', ariaLabel: name, onpointerdown: () => press(what, true), oncontextmenu: e => e.preventDefault() });
+  for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(e, () => press(what, false));
+  pad.append(b);
+}
+
 /* ---------- a wet street at night, built when it is first asked for ---------- */
 const LANTERN = V(-2.3, 3.3, -2.2), GAP = 14, KERB = .92;                                  // nearest street light; the others repeat every GAP metres, and halfway between them across the street
 function street() {
@@ -1398,7 +1561,11 @@ function street() {
       here = name; for (const o of group.children) o.setAttribute('aria-pressed', o === b);
       if (name === 'Rain' && !wet) { street(); if (lights.getAttribute('aria-pressed') === 'false') lights.click(); }   // nobody parks here in the dark
       if (name === 'Moon' && !mirrors.Moon) moonscape();
-      place();
+      if (chase) show('Overview');                                            // the camera was riding along
+      place(); park();                                                         // choosing Moon again brings the bike back
+      pad.hidden = !(touch && name === 'Moon');
+      if (name === 'Moon') info.textContent = touch ? 'Hold ▲ to ride.' : 'Ride with W A S D or the arrow keys.';
+      else if (info.textContent.includes(' ride') || info.textContent.startsWith('Ride')) info.textContent = '';
     };
     group.append(b);
   }
@@ -1431,7 +1598,15 @@ renderer.setAnimationLoop(() => {
     if (flat < .75 && camera.position.y < 1.3) camera.position.y += dt * 2;
     if (camera.position.distanceTo(goal.pos) < .004) goal = null;
   }
-  controls.update(dt);
+  if (here === 'Moon') go(dt);
+  const eyes = chase && first && ride.fold > 0, fov = chase && first ? (camera.aspect < 1 ? 78 : 62) : 36;
+  if (camera.fov !== fov) { camera.fov = eyes || abs(camera.fov - fov) < .1 ? fov : camera.fov + (fov - camera.fov) * (1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); dirty = true; }
+  controls.enabled = !eyes;
+  if (eyes) look();
+  else if (here === 'Moon') {
+    const p = moon.worldToLocal(camera.position.clone()), low = lie(p.x, p.z) + .3 - p.y; if (low > 0) camera.position.y += low;   // never below the ground
+  }
+  if (!eyes) controls.update(dt);
   const raining = here === 'Rain', stale = moved || dirty;                      // stale: the puddles need a new picture, not just new ripples
   if (raining && !calm) { puddles.U.time.value = (puddles.U.time.value + dt) % 600; dirty = true; }
   if (moved || raining && !calm) {
