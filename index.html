@@ -4,11 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bonneville T120</title>
+<link rel="icon" href="img/bike.svg">
+<meta name="description" content="My Triumph Bonneville T120 in 3D">
+<!-- link preview in messengers and social media: needs full addresses -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mike.cloud/Bonneville/">
+<meta property="og:title" content="Bonneville T120">
+<meta property="og:description" content="My black Triumph Bonneville T120 in 3D, parked on the moon. Look around it, zoom in and switch on the lights.">
+<meta property="og:image" content="https://mike.cloud/Bonneville/img/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Black Triumph Bonneville T120 on the moon, with the Earth in the sky">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { --ink: #f3f4f5; --chrome: #e3e5e8; --glass: rgb(12 12 13 / .74);   /* white piping, chrome, black paint */ }
   * { box-sizing: border-box; margin: 0; }
   body { height: 100dvh; overflow: hidden; background: #0c0c0d; color: var(--ink); font: 16px/1.5 "Avenir Next", Avenir, "Segoe UI", sans-serif; }
-  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; opacity: 0; transition: opacity .8s; }
+  #load { position: fixed; inset: 0; margin: auto; width: 160px; pointer-events: none; transition: opacity .4s; }
+  .ready canvas { opacity: 1; }
+  .ready #load { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) { body:not(.ready) #load { animation: pulse 1s ease-in-out infinite alternate; } }
+  @keyframes pulse { from { opacity: .35; } }
   header { position: fixed; top: clamp(16px, 4vw, 40px); left: clamp(16px, 4vw, 48px); pointer-events: none; text-shadow: 0 1px 12px rgb(0 0 0 / .45); }
   h1 { font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 600; font-style: italic; line-height: 1; letter-spacing: -.02em; }
   footer { position: fixed; inset: auto 0 0; padding: 0 clamp(16px, 4vw, 48px) clamp(16px, 3vw, 32px); display: grid; gap: 12px; justify-items: start; pointer-events: none; }
@@ -41,6 +58,7 @@
 </script>
 </head>
 <body>
+<img id="load" src="img/bike.svg" alt="">
 <header><h1>Bonneville T120</h1></header>
 <div id="lamps" role="group" aria-label="Options"></div>
 <footer>
@@ -162,7 +180,7 @@ let roadEnv = new THREE.PMREMGenerator(renderer).fromScene(studio, .01).texture;
 
 const sun = new THREE.DirectionalLight('#ffd9ae', 4.5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
 sun.shadow.radius = 1.6;
 sun.shadow.autoUpdate = false;                                                  // nothing on the bike moves
 sun.shadow.needsUpdate = true;
@@ -471,6 +489,8 @@ sides(s => {
   blinker(.5, .889, s * .224, 1);
   const g0 = V(.532, 1.01, s * .058), g1 = V(.492, 1.05, s * .058);             // gauges
   rod(g0, g1, .046, M.black, .05, 40);
+  rod(g0, V(.542, 1, s * .058), .015, M.rubber, .013, 28);                      // rubber mount, and the bracket's arm down to the yoke
+  tube([V(.545, 1.003, s * .046), V(.53, .986, s * .042), V(.5, .961, s * .038), V(.452, .94, s * .036)], .0075, M.black);
   const face = canvasTex(1024, 1024, g => {
     const ring = (q, c) => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, q, 0, 7); g.fill(); };
     g.fillStyle = '#08090a'; g.fillRect(0, 0, 1024, 1024); g.translate(512, 512);
@@ -548,8 +568,8 @@ sides(s => {                                                                   /
     aim(box(0, 0, 0, .046, .034, .03, M.black, .009), c, c.clone().add(n));
     for (const k of [-1, 1]) screw(c.clone().addScaledVector(n, .0165).addScaledVector(f, k * .0145), n, .0052, .005);
   }
-  tube([V(.34, 1.07, s * .23), V(.4, 1.0, s * .17), V(.45, .93, s * .08), V(.45, .85, s * .03)], .004, M.rubber);
-  tube([V(.33, 1.06, s * .25), V(.42, .985, s * .16), V(.49, .92, s * .06), V(.47, .84, s * .02)], .003, M.rubber);
+  tube([V(.34, 1.07, s * .23), V(.4, 1.0, s * .17), V(.45, .93, s * .08), V(.455, .86, s * .04), V(.477, .8, s * .03)], .004, M.rubber);
+  tube([V(.33, 1.06, s * .25), V(.42, .985, s * .16), V(.485, .925, s * .06), V(.495, .9, s * .035), V(.53, .897, s * .02)], .003, M.rubber);
 });
 // Headlight: bowl, bezel, reflector with light ring, glass
 const H0 = V(.512, .906), H1 = V(1, .898), onAxis = d => H0.clone().add(H1.clone().sub(H0).normalize().multiplyScalar(d));
@@ -578,7 +598,9 @@ surface((u, v) => {                                                            /
   const n = onAxis(.1396); surface((u, v) => [n.x, n.y - .077 + (v - .5) * .011, (.5 - u) * .05], decalMat(label('TRIUMPH', '700 110px "Avenir Next", Arial, sans-serif', '#8d909b', 512, 128)), 1, 1);
 }
 lathe([[.094, .143], [.075, .153], [.04, .16], [0, .162]], H0, H1, M.glass, 64);
-rod(V(.462, .955), V(.45, .984), .021, M.black, .0205, 36); rod(V(.45, .984), V(.4495, .9852), .0125, M.steel, undefined, 32);     // ignition lock with key
+aim(box(0, 0, 0, .034, .006, .16, M.black, .0025), V(.543, .999), V(.503, 1.039));                                                    // plate under the dials
+aim(box(0, 0, 0, .062, .026, .062, M.black, .012), fork(.665).add(V(.0206, .0194)), fork(9).add(V(.0206, .0194)));                    // nose of the yoke, holds the lock
+rod(V(.4715, .939), V(.45, .984), .021, M.black, .0205, 36); rod(V(.45, .984), V(.4495, .9852), .0125, M.steel, undefined, 32);     // ignition lock with key
 rod(V(.4495, .985), V(.4465, .992), .0045, M.steel); aim(box(0, 0, 0, .006, .024, .017, M.rubber, .0028), V(.4425, 1.002), V(.434, 1.0225));
 const PIVOT = fork(.55).add(V(-.05, 0)), steer = new THREE.Group();
 steer.position.copy(PIVOT); front.position.copy(PIVOT).negate();
@@ -928,8 +950,8 @@ const pleats = (x, s, c) => {
 const seat = loft([                                                            // highest at the tail, sloping evenly to the nose
   [-.875, .797, .001, .001, .001], [-.868, .8, .085, .03, .02], [-.853, .808, .108, .058, .032], [-.821, .815, .126, .0637, .044], [-.772, .815, .137, .0637, .053],
   [-.717, .81, .143, .0625, .061], [-.662, .806, .146, .0624, .066], [-.614, .8, .148, .0636, .067], [-.5656, .79, .148, .063, .069], [-.531, .786, .147, .0615, .069],
-  [-.497, .777, .146, .059, .063], [-.455, .77, .143, .0543, .057], [-.414, .764, .14, .0514, .053], [-.359, .76, .135, .049, .05], [-.29, .759, .127, .048, .049],
-  [-.221, .758, .114, .0456, .044], [-.18, .756, .1, .041, .038], [-.145, .75, .078, .035, .03], [-.11, .748, .001, .001, .001]], 3.2, M.leather, pleats, 440);
+  [-.497, .777, .146, .059, .063], [-.455, .77, .143, .0543, .057], [-.414, .764, .138, .0514, .053], [-.359, .76, .129, .049, .05], [-.29, .759, .114, .048, .049],
+  [-.221, .758, .093, .0456, .044], [-.18, .756, .077, .041, .038], [-.145, .75, .058, .035, .03], [-.11, .748, .001, .001, .001]], 3.2, M.leather, pleats, 440);
 const along = x => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; seat.point(m, 0).x < x ? lo = m : hi = m; } return lo; };
 const behind = (z, y) => {                                                     // seat surface seen from behind
   let lo = 0, hi = .3;
@@ -939,7 +961,7 @@ const behind = (z, y) => {                                                     /
 const pipe = new THREE.CatmullRomCurve3([[-.84, .863], [-.821, .8615], [-.731, .8464], [-.648, .834], [-.5656, .8209], [-.531, .8154], [-.473, .8025], [-.414, .7892],
   [-.331, .7775], [-.235, .7761], [-.2, .7805], [-.183, .786]].map(q => V(...q))).getPoints(50);
 const edge = s => pipe.map(({ x, y }) => V(x, y, s * (seat.zAt(x, y) + .0004)));
-tube([...edge(1), ...[.055, 0, -.055].map(z => V(-.166, .7935, z)), ...edge(-1).reverse(), ...[-.07, -.035, 0, .035, .07].map(z => V(behind(z, .8635), .8635, z))], .0032, M.piping, true);
+tube([...edge(1), ...[.038, 0, -.038].map(z => V(z ? -.168 : -.162, .7935, z)), ...edge(-1).reverse(), ...[-.07, -.035, 0, .035, .07].map(z => V(behind(z, .8635), .8635, z))], .0032, M.piping, true);
 for (const [o, w, k] of [[-.564, .03, 1.018], [-.561, .0025, 1.03], [-.5395, .0025, 1.03]])      // strap with stitched edges
   surface((u, v) => { const p = seat.point(along(o + u * w), -.9 + v * (PI + 1.8)); return [p.x, .785 + (p.y - .785) * k + .003, p.z * k]; }, M.rubber, 6, 64);
 const seam = std('#050506', 0, .9);
@@ -956,7 +978,7 @@ surface((u, v) => {
   return [behind(z, y) - .002, y, z];
 }, decalMat(label('TRIUMPH', 'bold 118px "Avenir Next", Avenir, "Segoe UI", sans-serif', '#232326'), { roughness: .7 }), 24, 4);
 // Seat base down to the frame rails, then Triumph's chrome mounting rail along the seat edge and the loop bolted to it
-loft([[-.835, .762, .001, .001, .001], [-.81, .758, .1, .03, .022], [-.65, .73, .12, .03, .04], [-.5, .71, .124, .03, .03], [-.3, .704, .114, .03, .03], [-.14, .704, .07, .03, .02], [-.12, .704, .001, .001, .001]], 4, M.black);
+loft([[-.835, .762, .001, .001, .001], [-.81, .758, .1, .03, .022], [-.65, .73, .12, .03, .04], [-.5, .71, .124, .03, .03], [-.3, .704, .102, .03, .03], [-.14, .704, .052, .03, .02], [-.12, .704, .001, .001, .001]], 4, M.black);
 tube(mirrored([V(-.6, .686, .13), V(-.66, .698, .138), V(-.76, .72, .143), V(-.822, .735, .138), V(-.88, .764, .092), V(-.915, .781, 0)]), .0105, M.chrome);
 tube(mirrored([V(-.785, .727, .156), V(-.808, .75, .157), V(-.84, .81, .15), V(-.878, .874, .112), V(-.907, .915, 0)]), .0115, M.chrome);
 sides(s => {
@@ -1046,7 +1068,7 @@ for (const [z, k] of [[6, 1.5], [-6, 1.1]]) {                                  /
     h += grain( p * 5. ) * .012 + ( grain( p * 17. ) * .005 + grain( p * 43. ) * .0024 ) * ( 1. - smoothstep( .2, .6, px * 30. ) ) + grain( p * 130. ) * .0011 * ( 1. - smoothstep( .2, .6, px * 130. ) );
     float back = max( 0., -p.x - 1. ), t = p.y + .018 * back * back / ( 1. + .12 * back ), a = abs( t );               // tyre track, coming from behind in a bend
     float track = ( 1. - smoothstep( .05, .062, a ) ) * ( 1. - smoothstep( .66, .74, p.x ) );
-    h = mix( h, -.014 + .005 * smoothstep( -.2, .2, sin( ( p.x + a * 1.1 ) * 150. ) ) * ( 1. - smoothstep( .1, .4, px * 24. ) ), track ) + .006 * exp( -pow( ( a - .078 ) / .016, 2. ) ) * step( p.x, .72 );
+    h = mix( h, -.014 + .005 * smoothstep( -.2, .2, sin( ( p.x + a * 1.1 ) * 150. ) ) * ( 1. - smoothstep( .1, .4, px * 24. ) ), track ) + .006 * exp( -( a - .078 ) * ( a - .078 ) / .000256 ) * step( p.x, .72 );
     vec2 q = mat2( .94, .34, -.34, .94 ) * ( p - vec2( .15, -.75 ) ); q.y = -q.y;                                       // boot prints walking off to the left
     float n = floor( q.y / .62 ); vec2 b = vec2( q.x + ( mod( n, 2. ) - .5 ) * .24 + hash2( vec2( n, 5. ) ).x * .05, fract( q.y / .62 ) * .62 - .31 );
     float wide = .058 - .012 * smoothstep( .02, .1, -b.y ), sole = ( 1. - smoothstep( 0., .012, length( max( abs( b ) - vec2( wide - .04, .115 ), 0. ) ) - .04 ) ) * step( 0., n );
@@ -1166,10 +1188,11 @@ controls.addEventListener('start', () => {
   goal = null; controls.autoRotate = false; dragged = true;
   if (info.textContent === VIEWS.Overview.text) info.textContent = '';
 });
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-if (!touch) {                                                                  // contact shading in gaps and corners
-  const ao = new GTAOPass(scene, camera, 1, 1);
+// Phones draw straight to the screen: the off-screen pictures are too much for some of them.
+const composer = touch ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })), canvas = composer ?? renderer;
+if (composer) {
+  composer.addPass(new RenderPass(scene, camera));
+  const ao = new GTAOPass(scene, camera, 1, 1);                                // contact shading in gaps and corners
   ao.updateGtaoMaterial({ radius: .09, distanceExponent: 1.5, thickness: .5, scale: 1.2, samples: 12 });
   const size = ao.setSize.bind(ao);
   ao.setSize = (w, h) => size(w >> 1, h >> 1);                                  // half size: soft anyway, far cheaper
@@ -1177,14 +1200,16 @@ if (!touch) {                                                                  /
   const hide = ao.overrideVisibility.bind(ao);
   ao.overrideVisibility = () => { hide(); scene.traverse(o => { if (o === backdrop || o === plainSky || o === moon || (o !== catcher && o.material?.transparent)) o.visible = false; }); };
   composer.addPass(ao);
+  const glints = new UnrealBloomPass(new THREE.Vector2(256, 256), .06, .25, 3), glintSize = glints.setSize.bind(glints);
+  glints.setSize = (w, h) => glintSize(w >> 1, h >> 1);                          // where the sun hits metal; half size is plenty
+  for (const { uniforms: { gaussianCoefficients: c } } of glints.separableBlurMaterials) c.value = c.value.map((_, i, { length: n }) => Math.exp(-4.5 * (i / n) ** 2));   // fade out to the edge: three.js cuts the blur off early, which makes square glows
+  composer.addPass(glints);
+  composer.addPass(new OutputPass());
 }
-const glints = new UnrealBloomPass(new THREE.Vector2(256, 256), .06, .25, 3), glintSize = glints.setSize.bind(glints);
-glints.setSize = (w, h) => glintSize(w >> 1, h >> 1);                          // where the sun hits metal; half size is plenty
-composer.addPass(glints);
-composer.addPass(new OutputPass());
+renderer.domElement.addEventListener('webglcontextlost', () => { info.textContent = 'The graphics memory ran out. Please reload the page.'; });
 function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); dirty = true;
+  renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); dirty = true;
 }
 addEventListener('resize', resize);
 resize();
@@ -1194,8 +1219,8 @@ show('Overview', true);
 const LAMPS = { Lights: [[M.glow, 1.8], [M.beam, 14], [M.reflector, .9], [M.tail, .16], [M.tailCore, 1.5], [M.led, 9]], Indicators: [[M.amber, .7], [M.amberCore, 4]] };
 const glowing = (key, on) => LAMPS[key].forEach(([m, v]) => { const e = on ? v : 0; if (m.emissiveIntensity !== e) { m.emissiveIntensity = e; dirty = true; } });
 let blinking = false;
-// Headlight glare, strongest when looking straight into it
-const glare = new THREE.Sprite(new THREE.SpriteMaterial({ blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, color: new THREE.Color('#f4f6ff').multiplyScalar(2.5), map: canvasTex(256, 256, g => {
+// Headlight glare, strongest when looking straight into it; much weaker on phones, where it is added after the tone mapping
+const glare = new THREE.Sprite(new THREE.SpriteMaterial({ blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, color: new THREE.Color('#f4f6ff').multiplyScalar(touch ? .25 : 2.5), map: canvasTex(256, 256, g => {
   const c = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   for (let i = 0; i <= 20; i++) { const k = 255 * (1 - i / 20) ** 3; c.addColorStop(i / 20, `rgb(${k} ${k} ${k})`); }
   g.fillStyle = c; g.fillRect(0, 0, 256, 256);
@@ -1241,7 +1266,7 @@ wake();
 // Full sharpness when still. While moving, less if this computer can't keep up.
 const FULL = renderer.getPixelRatio(), starSize = starlight.size;
 let ratio = FULL, moving = FULL, rest = 1, pace = 0, frames = 0;               // moving: sharpness found to be fast enough, rest: seconds since the last movement
-const sharpen = r => { if (r !== ratio) { ratio = r; composer.setPixelRatio(r); starlight.size = starSize * r / FULL; dirty = true; } };
+const sharpen = r => { if (r !== ratio) { ratio = r; canvas.setPixelRatio(r); starlight.size = starSize * r / FULL; dirty = true; } };
 let moved = true; controls.addEventListener('change', () => { moved = true; });   // not update()'s answer: zooming moves the camera between two pictures
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -1267,7 +1292,8 @@ renderer.setAnimationLoop(() => {
   if (!dirty) return;                                                          // nothing changed: keep the last picture
   dirty = false;
   glare.material.opacity = Math.max(0, camera.position.clone().sub(lampAt).normalize().dot(ahead)) ** 3; glare.visible = M.beam.emissiveIntensity > 0;
-  composer.render();
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  document.body.classList.add('ready');                                       // first picture is there: fade over from the loading screen
 });
 </script>
 </body>
